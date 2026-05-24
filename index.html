@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline';">
+  <title>番茄钟</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      user-select: none;
+    }
+
+    body {
+      font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
+      background-color: #1a1a2e;
+      color: #eaeaea;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* Custom Title Bar */
+    .title-bar {
+      height: 32px;
+      background-color: #16213e;
+      display: flex;
+      justify-content: flex-end;
+      align-items: center;
+      -webkit-app-region: drag;
+    }
+
+    .title-bar-buttons {
+      display: flex;
+      -webkit-app-region: no-drag;
+    }
+
+    .title-bar-btn {
+      width: 46px;
+      height: 32px;
+      border: none;
+      background: transparent;
+      color: #a0a0a0;
+      font-size: 10px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background-color 0.15s, color 0.15s;
+    }
+
+    .title-bar-btn:hover {
+      background-color: #2a2a4a;
+      color: #eaeaea;
+    }
+
+    .title-bar-btn.close:hover {
+      background-color: #e94560;
+      color: white;
+    }
+
+    /* Main Content */
+    .main-content {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+
+    /* Timer Ring */
+    .timer-container {
+      position: relative;
+      width: 240px;
+      height: 240px;
+      margin-bottom: 24px;
+    }
+
+    .timer-ring {
+      width: 100%;
+      height: 100%;
+      transform: rotate(-90deg);
+    }
+
+    .timer-ring-bg {
+      fill: none;
+      stroke: #2a2a4a;
+      stroke-width: 8;
+    }
+
+    .timer-ring-progress {
+      fill: none;
+      stroke: url(#gradient);
+      stroke-width: 8;
+      stroke-linecap: round;
+      stroke-dasharray: 691.15;
+      stroke-dashoffset: 0;
+      transition: stroke-dashoffset 1s linear;
+    }
+
+    .timer-ring-glow {
+      filter: drop-shadow(0 0 8px rgba(233, 69, 96, 0.5));
+    }
+
+    .timer-center {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      text-align: center;
+    }
+
+    .timer-mode {
+      font-size: 14px;
+      color: #a0a0a0;
+      margin-bottom: 8px;
+      text-transform: uppercase;
+      letter-spacing: 2px;
+    }
+
+    .timer-time {
+      font-family: "Consolas", "SF Mono", monospace;
+      font-size: 56px;
+      font-weight: bold;
+      color: #eaeaea;
+      letter-spacing: 2px;
+    }
+
+    .timer-time.blink {
+      animation: blink 1s step-end infinite;
+    }
+
+    @keyframes blink {
+      50% { opacity: 0.5; }
+    }
+
+    /* Control Buttons */
+    .controls {
+      display: flex;
+      gap: 12px;
+      margin-bottom: 32px;
+    }
+
+    .btn {
+      padding: 12px 24px;
+      border: none;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      min-width: 80px;
+    }
+
+    .btn-primary {
+      background-color: #e94560;
+      color: white;
+    }
+
+    .btn-primary:hover {
+      background-color: #ff6b6b;
+      transform: translateY(-1px);
+    }
+
+    .btn-primary:active {
+      transform: translateY(1px);
+    }
+
+    .btn-secondary {
+      background-color: #2a2a4a;
+      color: #a0a0a0;
+    }
+
+    .btn-secondary:hover {
+      background-color: #3a3a5a;
+      color: #eaeaea;
+      transform: translateY(-1px);
+    }
+
+    .btn-secondary:active {
+      transform: translateY(1px);
+    }
+
+    .btn:disabled {
+      background-color: #4a4a6a;
+      color: #6a6a8a;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    /* Stats */
+    .stats {
+      text-align: center;
+      padding: 16px;
+      background-color: #16213e;
+      border-radius: 12px;
+      width: 100%;
+      max-width: 280px;
+    }
+
+    .stat-item {
+      margin: 8px 0;
+    }
+
+    .stat-label {
+      font-size: 12px;
+      color: #a0a0a0;
+    }
+
+    .stat-value {
+      font-size: 18px;
+      font-weight: 600;
+      color: #e94560;
+    }
+
+    /* Mode indicator colors */
+    .mode-work .timer-ring-progress {
+      stroke: url(#gradient-work);
+    }
+
+    .mode-break .timer-ring-progress {
+      stroke: url(#gradient-break);
+    }
+
+    .mode-break .timer-mode {
+      color: #4ecdc4;
+    }
+
+    .mode-break .stat-value {
+      color: #4ecdc4;
+    }
+  </style>
+</head>
+<body class="mode-work">
+  <!-- Custom Title Bar -->
+  <div class="title-bar">
+    <div class="title-bar-buttons">
+      <button class="title-bar-btn minimize" id="minimizeBtn" title="最小化">&#x2212;</button>
+      <button class="title-bar-btn close" id="closeBtn" title="关闭">&#x2715;</button>
+    </div>
+  </div>
+
+  <!-- Main Content -->
+  <div class="main-content">
+    <!-- Timer Ring SVG -->
+    <div class="timer-container">
+      <svg class="timer-ring" viewBox="0 0 240 240">
+        <defs>
+          <linearGradient id="gradient-work" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" style="stop-color:#e94560"/>
+            <stop offset="100%" style="stop-color:#ff6b6b"/>
+          </linearGradient>
+          <linearGradient id="gradient-break" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" style="stop-color:#4ecdc4"/>
+            <stop offset="100%" style="stop-color:#7fffe0"/>
+          </linearGradient>
+        </defs>
+        <circle class="timer-ring-bg" cx="120" cy="120" r="110"/>
+        <circle class="timer-ring-progress timer-ring-glow" cx="120" cy="120" r="110"/>
+      </svg>
+      <div class="timer-center">
+        <div class="timer-mode">专注</div>
+        <div class="timer-time" id="timerDisplay">25:00</div>
+      </div>
+    </div>
+
+    <!-- Control Buttons -->
+    <div class="controls">
+      <button class="btn btn-primary" id="startBtn">开始</button>
+      <button class="btn btn-secondary" id="resetBtn">重置</button>
+    </div>
+
+    <!-- Stats -->
+    <div class="stats">
+      <div class="stat-item">
+        <div class="stat-label">今日完成</div>
+        <div class="stat-value"><span id="pomodoroCount">0</span> 个番茄</div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-label">总专注时长</div>
+        <div class="stat-value" id="totalFocusTime">0 分钟</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const { ipcRenderer } = require('electron');
+
+    // Timer state
+    let timerInterval = null;
+    let isRunning = false;
+    let isWorkMode = true;
+    let remainingSeconds = 25 * 60;
+    let completedPomodoros = 0;
+    let totalFocusMinutes = 0;
+
+    // Config
+    const WORK_DURATION = 25;
+    const BREAK_DURATION = 5;
+    const RING_CIRCUMFERENCE = 691.15;
+
+    // DOM Elements
+    const timerDisplay = document.getElementById('timerDisplay');
+    const startBtn = document.getElementById('startBtn');
+    const resetBtn = document.getElementById('resetBtn');
+    const pomodoroCount = document.getElementById('pomodoroCount');
+    const totalFocusTime = document.getElementById('totalFocusTime');
+    const progressCircle = document.querySelector('.timer-ring-progress');
+    const modeDisplay = document.querySelector('.timer-mode');
+    const minimizeBtn = document.getElementById('minimizeBtn');
+    const closeBtn = document.getElementById('closeBtn');
+
+    // Initialize
+    function init() {
+      checkDayReset();
+      updateDisplay();
+      updateRingProgress();
+
+      // Event listeners
+      startBtn.addEventListener('click', toggleTimer);
+      resetBtn.addEventListener('click', resetTimer);
+      minimizeBtn.addEventListener('click', () => ipcRenderer.send('window-minimize'));
+      closeBtn.addEventListener('click', () => ipcRenderer.send('window-close'));
+
+      // Tray actions
+      ipcRenderer.on('tray-action', (_, action) => {
+        if (action === 'start') startTimer();
+        else if (action === 'pause') pauseTimer();
+      });
+    }
+
+    // Check if day changed
+    function checkDayReset() {
+      const today = new Date().toDateString();
+      const storedDate = localStorage.getItem('pomodoroDate');
+
+      if (storedDate !== today) {
+        localStorage.setItem('pomodoroDate', today);
+        completedPomodoros = 0;
+        totalFocusMinutes = 0;
+      } else {
+        completedPomodoros = parseInt(localStorage.getItem('completedPomodoros') || '0');
+        totalFocusMinutes = parseInt(localStorage.getItem('totalFocusMinutes') || '0');
+      }
+
+      pomodoroCount.textContent = completedPomodoros;
+      updateTotalTimeDisplay();
+    }
+
+    // Update total time display
+    function updateTotalTimeDisplay() {
+      if (totalFocusMinutes >= 60) {
+        const hours = Math.floor(totalFocusMinutes / 60);
+        const mins = totalFocusMinutes % 60;
+        totalFocusTime.textContent = `${hours}小时${mins}分钟`;
+      } else {
+        totalFocusTime.textContent = `${totalFocusMinutes} 分钟`;
+      }
+    }
+
+    // Format time
+    function formatTime(seconds) {
+      const mins = Math.floor(seconds / 60);
+      const secs = seconds % 60;
+      return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+    }
+
+    // Update display
+    function updateDisplay() {
+      timerDisplay.textContent = formatTime(remainingSeconds);
+      modeDisplay.textContent = isWorkMode ? '专注' : '休息';
+    }
+
+    // Update ring progress
+    function updateRingProgress() {
+      const totalSeconds = isWorkMode ? WORK_DURATION * 60 : BREAK_DURATION * 60;
+      const progress = (totalSeconds - remainingSeconds) / totalSeconds;
+      const offset = RING_CIRCUMFERENCE * (1 - progress);
+      progressCircle.style.strokeDashoffset = offset;
+    }
+
+    // Toggle timer
+    function toggleTimer() {
+      if (isRunning) {
+        pauseTimer();
+      } else {
+        startTimer();
+      }
+    }
+
+    // Start timer
+    function startTimer() {
+      if (isRunning) return;
+      isRunning = true;
+      startBtn.textContent = '暂停';
+      timerDisplay.classList.remove('blink');
+
+      timerInterval = setInterval(() => {
+        remainingSeconds--;
+        updateDisplay();
+        updateRingProgress();
+
+        if (remainingSeconds <= 0) {
+          onTimerComplete();
+        }
+      }, 1000);
+    }
+
+    // Pause timer
+    function pauseTimer() {
+      isRunning = false;
+      startBtn.textContent = '开始';
+      timerDisplay.classList.add('blink');
+
+      if (timerInterval) {
+        clearInterval(timerInterval);
+        timerInterval = null;
+      }
+    }
+
+    // Reset timer
+    function resetTimer() {
+      pauseTimer();
+      isWorkMode = true;
+      remainingSeconds = WORK_DURATION * 60;
+      startBtn.textContent = '开始';
+      timerDisplay.classList.remove('blink');
+      document.body.classList.remove('mode-break');
+      document.body.classList.add('mode-work');
+      updateDisplay();
+      updateRingProgress();
+    }
+
+    // Timer complete
+    function onTimerComplete() {
+      pauseTimer();
+
+      if (isWorkMode) {
+        // Work session completed
+        completedPomodoros++;
+        totalFocusMinutes += WORK_DURATION;
+
+        localStorage.setItem('completedPomodoros', completedPomodoros);
+        localStorage.setItem('totalFocusMinutes', totalFocusMinutes);
+
+        pomodoroCount.textContent = completedPomodoros;
+        updateTotalTimeDisplay();
+
+        // Switch to break mode
+        isWorkMode = false;
+        remainingSeconds = BREAK_DURATION * 60;
+        document.body.classList.add('mode-break');
+        document.body.classList.remove('mode-work');
+        progressCircle.style.stroke = 'url(#gradient-break)';
+
+        // Notification
+        if (Notification.permission === 'granted') {
+          new Notification('番茄钟', { body: '工作时间结束！休息一下吧 ☕' });
+        } else {
+          Notification.requestPermission();
+        }
+
+        // Auto start break
+        setTimeout(() => {
+          startTimer();
+        }, 1000);
+      } else {
+        // Break completed
+        isWorkMode = true;
+        remainingSeconds = WORK_DURATION * 60;
+        document.body.classList.add('mode-work');
+        document.body.classList.remove('mode-break');
+
+        // Notification
+        if (Notification.permission === 'granted') {
+          new Notification('番茄钟', { body: '休息结束！开始新的番茄 🍅' });
+        }
+
+        // Auto start work
+        setTimeout(() => {
+          startTimer();
+        }, 1000);
+      }
+
+      updateDisplay();
+      updateRingProgress();
+    }
+
+    // Initialize on load
+    init();
+  </script>
+</body>
+</html>
